@@ -4,10 +4,12 @@ import sqlite3
 from contextlib import contextmanager
 from datetime import date
 from pathlib import Path
-from typing import Iterator
+from typing import Iterator, Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
+
+Category = Literal["breakfast", "lunch", "dinner", "drink", "snack"]
 
 DB_PATH = Path(__file__).resolve().parent / "data" / "food.db"
 
@@ -17,6 +19,7 @@ CREATE TABLE IF NOT EXISTS foods (
     name TEXT NOT NULL,
     calories REAL NOT NULL,
     protein REAL NOT NULL,
+    category TEXT NOT NULL DEFAULT 'snack',
     created_at TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
@@ -50,12 +53,18 @@ def connect() -> Iterator[sqlite3.Connection]:
 def init_db() -> None:
     with connect() as connection:
         connection.executescript(SCHEMA)
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(foods)")}
+        if "category" not in columns:
+            connection.execute(
+                "ALTER TABLE foods ADD COLUMN category TEXT NOT NULL DEFAULT 'snack'"
+            )
 
 
 class FoodIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
     calories: float = Field(ge=0)
     protein: float = Field(ge=0)
+    category: Category = "snack"
 
 
 class DiaryEntryIn(BaseModel):
@@ -75,6 +84,7 @@ def food_payload(row: sqlite3.Row) -> dict:
         "name": row["name"],
         "calories": row["calories"],
         "protein": row["protein"],
+        "category": row["category"],
     }
 
 
@@ -93,7 +103,8 @@ def entry_payload(row: sqlite3.Row) -> dict:
 def list_foods() -> list[dict]:
     with connect() as connection:
         rows = connection.execute(
-            "SELECT id, name, calories, protein FROM foods ORDER BY name COLLATE NOCASE"
+            "SELECT id, name, calories, protein, category FROM foods "
+            "ORDER BY name COLLATE NOCASE"
         ).fetchall()
     return [food_payload(row) for row in rows]
 
@@ -105,8 +116,8 @@ def create_food(payload: FoodIn) -> dict:
         raise HTTPException(status_code=422, detail="Food name is required.")
     with connect() as connection:
         cursor = connection.execute(
-            "INSERT INTO foods (name, calories, protein) VALUES (?, ?, ?)",
-            (name, payload.calories, payload.protein),
+            "INSERT INTO foods (name, calories, protein, category) VALUES (?, ?, ?, ?)",
+            (name, payload.calories, payload.protein, payload.category),
         )
         food_id = cursor.lastrowid
     return {
@@ -114,6 +125,7 @@ def create_food(payload: FoodIn) -> dict:
         "name": name,
         "calories": payload.calories,
         "protein": payload.protein,
+        "category": payload.category,
     }
 
 

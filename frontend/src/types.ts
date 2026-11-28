@@ -30,11 +30,14 @@ export type StepEntry = {
   stepGoal?: number | null
 }
 
+export type FoodCategory = 'breakfast' | 'lunch' | 'dinner' | 'drink' | 'snack'
+
 export type Food = {
   id: number
   name: string
   calories: number
   protein: number
+  category: FoodCategory
 }
 
 export type DiaryEntry = {

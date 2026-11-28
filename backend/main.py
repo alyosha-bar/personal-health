@@ -10,12 +10,15 @@ from garmin_personal_api import (
     resolve_api_key,
 )
 
+import steps_cache
 from food import init_db, router as food_router
 
 load_dotenv()
 
 DEFAULT_RANGE_DAYS = 27
 STEP_WINDOW_DAYS = 27
+# Recent days can still change while the watch syncs, so only older ones are cached.
+CACHE_AFTER_DAYS = 2
 
 
 class GarminConnection:
@@ -51,6 +54,7 @@ garmin = GarminConnection()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    steps_cache.init_db()
     try:
         garmin.connect()
     except Exception as exc:
@@ -145,15 +149,36 @@ def sleep(
 def steps(
     start_date: date | None = Query(default=None),
     end_date: date | None = Query(default=None),
+    refresh: bool = Query(default=False),
     client: GarminPersonalApiClient = Depends(get_client),
 ):
     range_start, range_end = start_date or default_range()[0], end_date or default_range()[1]
-    by_date: dict[str, dict] = {}
+    range_end = min(range_end, date.today())  # there is no data for future days
+    cache_cutoff = date.today() - timedelta(days=CACHE_AFTER_DAYS)
+    cached = {} if refresh else steps_cache.load(range_start, range_end)
+    by_date = dict(cached)
+
     window_start = range_start
     while window_start <= range_end:
         window_end = min(window_start + timedelta(days=STEP_WINDOW_DAYS), range_end)
-        for entry in client.get_daily_steps(window_start, window_end) or []:
-            by_date[entry["calendarDate"]] = entry
+        days = [
+            window_start + timedelta(days=offset)
+            for offset in range((window_end - window_start).days + 1)
+        ]
+        missing = [day for day in days if day.isoformat() not in cached]
+        if missing:
+            fetched = {
+                entry["calendarDate"]: entry
+                for entry in client.get_daily_steps(missing[0], missing[-1]) or []
+            }
+            by_date.update(fetched)
+            steps_cache.store(
+                {
+                    day.isoformat(): fetched[day.isoformat()]
+                    for day in days
+                    if day <= cache_cutoff and day.isoformat() in fetched
+                }
+            )
         window_start = window_end + timedelta(days=1)
     return [by_date[key] for key in sorted(by_date)]
 

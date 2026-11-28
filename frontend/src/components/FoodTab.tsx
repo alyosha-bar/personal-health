@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { FormEvent } from 'react'
-import type { DiaryDay, Food } from '../types'
+import type { DiaryDay, Food, FoodCategory } from '../types'
 import { formatNumber } from '../format'
 import { toISO } from '../period'
 
@@ -31,6 +31,14 @@ const jsonPost = (body: unknown): RequestInit => ({
   headers: { 'Content-Type': 'application/json' },
   body: JSON.stringify(body),
 })
+
+const CATEGORIES: { value: FoodCategory; label: string }[] = [
+  { value: 'breakfast', label: 'Breakfast' },
+  { value: 'lunch', label: 'Lunch' },
+  { value: 'dinner', label: 'Dinner' },
+  { value: 'drink', label: 'Drink' },
+  { value: 'snack', label: 'Snack' },
+]
 
 const formatGrams = (value: number) => `${Math.round(value * 10) / 10} g`
 
@@ -96,6 +104,132 @@ function MacroCard({
   )
 }
 
+const pickCategory = (foods: Food[], preferred?: FoodCategory | null): FoodCategory =>
+  preferred ??
+  CATEGORIES.find((category) => foods.some((food) => food.category === category.value))?.value ??
+  CATEGORIES[0].value
+
+function CategoryTabs({
+  foods,
+  active,
+  onSelect,
+}: {
+  foods: Food[]
+  active: FoodCategory
+  onSelect: (category: FoodCategory) => void
+}) {
+  return (
+    <div className="category-tabs" role="tablist" aria-label="Food category">
+      {CATEGORIES.map((category) => {
+        const count = foods.filter((food) => food.category === category.value).length
+        return (
+          <button
+            type="button"
+            role="tab"
+            key={category.value}
+            aria-selected={active === category.value}
+            className={`category-tab${active === category.value ? ' active' : ''}`}
+            onClick={() => onSelect(category.value)}
+          >
+            {category.label}
+            <span className="category-tab-count">{count}</span>
+          </button>
+        )
+      })}
+    </div>
+  )
+}
+
+function FoodPicker({
+  foods,
+  value,
+  onChange,
+}: {
+  foods: Food[]
+  value: string
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const root = useRef<HTMLDivElement>(null)
+  const [tab, setTab] = useState<FoodCategory | null>(null)
+  const selected = foods.find((food) => String(food.id) === value)
+  const activeCategory = pickCategory(foods, tab ?? selected?.category)
+  const visibleFoods = foods.filter((food) => food.category === activeCategory)
+
+  useEffect(() => {
+    if (!open) return
+    const close = (event: MouseEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false)
+    }
+    document.addEventListener('mousedown', close)
+    return () => document.removeEventListener('mousedown', close)
+  }, [open])
+
+  return (
+    <div
+      className="picker"
+      ref={root}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && open) {
+          event.stopPropagation()
+          setOpen(false)
+        }
+      }}
+    >
+      <button
+        type="button"
+        className={`picker-trigger${open ? ' open' : ''}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label="Saved food"
+        onClick={() => setOpen(!open)}
+      >
+        <span className={selected ? 'picker-value' : 'picker-placeholder'}>
+          {selected ? selected.name : 'Choose a saved food…'}
+        </span>
+        {selected && (
+          <span className="picker-macros">
+            {formatNumber(selected.calories)} kcal · {formatGrams(selected.protein)}
+          </span>
+        )}
+        <span className="picker-chevron" aria-hidden="true" />
+      </button>
+
+      {open && (
+        <div className="picker-menu">
+          <CategoryTabs foods={foods} active={activeCategory} onSelect={setTab} />
+          <div className="picker-list" role="listbox" aria-label="Saved foods">
+            {visibleFoods.length === 0 ? (
+              <p className="picker-empty">
+                {foods.length === 0 ? 'No saved foods yet.' : 'Nothing saved in this category.'}
+              </p>
+            ) : (
+              visibleFoods.map((food) => (
+                <button
+                  type="button"
+                  role="option"
+                  aria-selected={String(food.id) === value}
+                  className={`picker-option${String(food.id) === value ? ' selected' : ''}`}
+                  key={food.id}
+                  onClick={() => {
+                    onChange(String(food.id))
+                    setOpen(false)
+                  }}
+                >
+                  <span className="picker-option-name">{food.name}</span>
+                  <span className="picker-macros">
+                    {formatNumber(food.calories)} kcal · {formatGrams(food.protein)}
+                  </span>
+                </button>
+              ))
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 const parseAmount = (value: string) => {
   if (value.trim() === '') return 0
   const parsed = Number(value)
@@ -115,10 +249,16 @@ export function FoodTab() {
 
   const [selectedFood, setSelectedFood] = useState('')
   const [oneOff, setOneOff] = useState({ name: '', calories: '', protein: '' })
-  const [newFood, setNewFood] = useState({ name: '', calories: '', protein: '' })
+  const [newFood, setNewFood] = useState<{
+    name: string
+    calories: string
+    protein: string
+    category: FoodCategory
+  }>({ name: '', calories: '', protein: '', category: 'snack' })
 
   const foodsDialog = useRef<HTMLDialogElement>(null)
   const [foodsOpen, setFoodsOpen] = useState(false)
+  const [manageTab, setManageTab] = useState<FoodCategory | null>(null)
 
   useEffect(() => {
     const dialog = foodsDialog.current
@@ -235,9 +375,14 @@ export function FoodTab() {
     try {
       await apiRequest(
         '/foods',
-        jsonPost({ name: newFood.name.trim(), calories, protein }),
+        jsonPost({
+          name: newFood.name.trim(),
+          calories,
+          protein,
+          category: newFood.category,
+        }),
       )
-      setNewFood({ name: '', calories: '', protein: '' })
+      setNewFood({ ...newFood, name: '', calories: '', protein: '' })
       await loadFoods()
     } catch (cause) {
       report(cause)
@@ -272,7 +417,10 @@ export function FoodTab() {
     setDate(toISO(next))
   }
 
-  const diaryLabel =new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
+  const manageCategory = pickCategory(foods, manageTab)
+  const manageFoods = foods.filter((food) => food.category === manageCategory)
+
+  const diaryLabel = new Date(`${date}T00:00:00`).toLocaleDateString(undefined, {
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -421,18 +569,7 @@ export function FoodTab() {
           </button>
 
           <form className="inline-form" onSubmit={addSavedFood}>
-            <select
-              value={selectedFood}
-              onChange={(event) => setSelectedFood(event.target.value)}
-              aria-label="Saved food"
-            >
-              <option value="">Choose a saved food…</option>
-              {foods.map((food) => (
-                <option key={food.id} value={food.id}>
-                  {food.name} · {formatNumber(food.calories)} kcal
-                </option>
-              ))}
-            </select>
+            <FoodPicker foods={foods} value={selectedFood} onChange={setSelectedFood} />
             <button className="primary" type="submit" disabled={!selectedFood}>
               Add
             </button>
@@ -511,6 +648,22 @@ export function FoodTab() {
                 placeholder="e.g. Greek yoghurt"
               />
             </label>
+            <div className="field field-wide" role="group" aria-label="Category">
+              Category
+              <div className="segmented category-select">
+                {CATEGORIES.map((category) => (
+                  <button
+                    type="button"
+                    key={category.value}
+                    className={newFood.category === category.value ? 'active' : ''}
+                    aria-pressed={newFood.category === category.value}
+                    onClick={() => setNewFood({ ...newFood, category: category.value })}
+                  >
+                    {category.label}
+                  </button>
+                ))}
+              </div>
+            </div>
             <label className="field">
               Calories
               <input
@@ -540,25 +693,30 @@ export function FoodTab() {
             </div>
           </form>
 
-          {foods.length > 0 && (
-            <ul className="food-list">
-              {foods.map((food) => (
-                <li className="food-item" key={food.id}>
-                  <span className="diary-item-name">{food.name}</span>
-                  <span className="diary-item-macros">
-                    {formatNumber(food.calories)} kcal · {formatGrams(food.protein)} protein
-                  </span>
-                  <button
-                    className="remove-button"
-                    aria-label={`Delete ${food.name}`}
-                    onClick={() => void removeFood(food.id)}
-                  >
-                    ×
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <div className="food-group">
+            <CategoryTabs foods={foods} active={manageCategory} onSelect={setManageTab} />
+            {manageFoods.length === 0 ? (
+              <p className="picker-empty">Nothing saved in this category.</p>
+            ) : (
+              <ul className="food-list">
+                {manageFoods.map((food) => (
+                  <li className="food-item" key={food.id}>
+                    <span className="diary-item-name">{food.name}</span>
+                    <span className="diary-item-macros">
+                      {formatNumber(food.calories)} kcal · {formatGrams(food.protein)} protein
+                    </span>
+                    <button
+                      className="remove-button"
+                      aria-label={`Delete ${food.name}`}
+                      onClick={() => void removeFood(food.id)}
+                    >
+                      ×
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
         </div>
       </dialog>
     </section>
