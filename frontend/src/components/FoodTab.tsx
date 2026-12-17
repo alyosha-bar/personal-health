@@ -4,7 +4,7 @@ import type { DiaryDay, Food, FoodCategory } from '../types'
 import { formatNumber } from '../format'
 import { toISO } from '../period'
 
-const API_URL = '/api'
+import { API_URL } from '../api'
 
 const apiRequest = async <T,>(path: string, init?: RequestInit): Promise<T> => {
   const response = await fetch(`${API_URL}${path}`, init)

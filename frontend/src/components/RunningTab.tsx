@@ -10,7 +10,7 @@ import {
 import { usePeriod } from '../usePeriod'
 import { PeriodBar } from './PeriodBar'
 
-const API_URL = '/api'
+import { API_URL } from '../api'
 const LIMIT = 100
 
 const isRunning = (activity: Activity) =>
