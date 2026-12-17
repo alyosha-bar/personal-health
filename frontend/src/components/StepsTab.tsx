@@ -4,7 +4,7 @@ import { formatDistance, formatNumber } from '../format'
 import { usePeriod } from '../usePeriod'
 import { PeriodBar } from './PeriodBar'
 
-const API_URL = '/api'
+import { API_URL } from '../api'
 
 type Bucket = {
   key: string

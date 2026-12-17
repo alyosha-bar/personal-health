@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
@@ -67,7 +68,12 @@ app = FastAPI(title="personal-health", lifespan=lifespan)
 app.include_router(food_router)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://127.0.0.1:5173"],
+    allow_origins=[
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        # Comma-separated extra origins, e.g. the deployed frontend URL.
+        *[o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
+    ],
     allow_methods=["*"],
     allow_headers=["*"],
 )
