@@ -1,63 +1,42 @@
 from __future__ import annotations
 
-import sqlite3
-from contextlib import contextmanager
 from datetime import date
-from pathlib import Path
-from typing import Iterator, Literal
+from typing import Literal
 
 from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
-Category = Literal["breakfast", "lunch", "dinner", "drink", "snack"]
+from db import connect
 
-DB_PATH = Path(__file__).resolve().parent / "data" / "food.db"
+Category = Literal["breakfast", "lunch", "dinner", "drink", "snack"]
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS foods (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     name TEXT NOT NULL,
-    calories REAL NOT NULL,
-    protein REAL NOT NULL,
+    calories DOUBLE PRECISION NOT NULL,
+    protein DOUBLE PRECISION NOT NULL,
     category TEXT NOT NULL DEFAULT 'snack',
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE TABLE IF NOT EXISTS diary_entries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    entry_date TEXT NOT NULL,
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    entry_date DATE NOT NULL,
     name TEXT NOT NULL,
-    calories REAL NOT NULL,
-    protein REAL NOT NULL,
-    food_id INTEGER REFERENCES foods(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    calories DOUBLE PRECISION NOT NULL,
+    protein DOUBLE PRECISION NOT NULL,
+    food_id BIGINT REFERENCES foods(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 CREATE INDEX IF NOT EXISTS idx_diary_entries_date ON diary_entries(entry_date);
 """
 
 
-@contextmanager
-def connect() -> Iterator[sqlite3.Connection]:
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-    connection = sqlite3.connect(DB_PATH)
-    connection.row_factory = sqlite3.Row
-    connection.execute("PRAGMA foreign_keys = ON")
-    try:
-        yield connection
-        connection.commit()
-    finally:
-        connection.close()
-
-
 def init_db() -> None:
     with connect() as connection:
-        connection.executescript(SCHEMA)
-        columns = {row["name"] for row in connection.execute("PRAGMA table_info(foods)")}
-        if "category" not in columns:
-            connection.execute(
-                "ALTER TABLE foods ADD COLUMN category TEXT NOT NULL DEFAULT 'snack'"
-            )
+        connection.execute(SCHEMA)
 
 
 class FoodIn(BaseModel):
@@ -78,7 +57,7 @@ class DiaryEntryIn(BaseModel):
 router = APIRouter(tags=["food"])
 
 
-def food_payload(row: sqlite3.Row) -> dict:
+def food_payload(row: dict) -> dict:
     return {
         "id": row["id"],
         "name": row["name"],
@@ -88,10 +67,10 @@ def food_payload(row: sqlite3.Row) -> dict:
     }
 
 
-def entry_payload(row: sqlite3.Row) -> dict:
+def entry_payload(row: dict) -> dict:
     return {
         "id": row["id"],
-        "date": row["entry_date"],
+        "date": row["entry_date"].isoformat(),
         "name": row["name"],
         "calories": row["calories"],
         "protein": row["protein"],
@@ -104,7 +83,7 @@ def list_foods() -> list[dict]:
     with connect() as connection:
         rows = connection.execute(
             "SELECT id, name, calories, protein, category FROM foods "
-            "ORDER BY name COLLATE NOCASE"
+            "ORDER BY lower(name)"
         ).fetchall()
     return [food_payload(row) for row in rows]
 
@@ -116,10 +95,10 @@ def create_food(payload: FoodIn) -> dict:
         raise HTTPException(status_code=422, detail="Food name is required.")
     with connect() as connection:
         cursor = connection.execute(
-            "INSERT INTO foods (name, calories, protein, category) VALUES (?, ?, ?, ?)",
+            "INSERT INTO foods (name, calories, protein, category) VALUES (%s, %s, %s, %s) RETURNING id",
             (name, payload.calories, payload.protein, payload.category),
         )
-        food_id = cursor.lastrowid
+        food_id = cursor.fetchone()["id"]
     return {
         "id": food_id,
         "name": name,
@@ -132,7 +111,7 @@ def create_food(payload: FoodIn) -> dict:
 @router.delete("/foods/{food_id}", status_code=204)
 def delete_food(food_id: int) -> Response:
     with connect() as connection:
-        cursor = connection.execute("DELETE FROM foods WHERE id = ?", (food_id,))
+        cursor = connection.execute("DELETE FROM foods WHERE id = %s", (food_id,))
     if cursor.rowcount == 0:
         raise HTTPException(status_code=404, detail="Food not found.")
     return Response(status_code=204)
@@ -144,7 +123,7 @@ def get_diary(diary_date: date | None = Query(default=None, alias="date")) -> di
     with connect() as connection:
         rows = connection.execute(
             "SELECT id, entry_date, name, calories, protein, food_id "
-            "FROM diary_entries WHERE entry_date = ? ORDER BY id",
+            "FROM diary_entries WHERE entry_date = %s ORDER BY id",
             (day,),
         ).fetchall()
     entries = [entry_payload(row) for row in rows]
@@ -164,7 +143,7 @@ def add_diary_entry(payload: DiaryEntryIn) -> dict:
     if food_id is not None:
         with connect() as connection:
             food = connection.execute(
-                "SELECT id, name, calories, protein FROM foods WHERE id = ?", (food_id,)
+                "SELECT id, name, calories, protein FROM foods WHERE id = %s", (food_id,)
             ).fetchone()
         if food is None:
             raise HTTPException(status_code=404, detail="Food not found.")
@@ -184,10 +163,10 @@ def add_diary_entry(payload: DiaryEntryIn) -> dict:
     with connect() as connection:
         cursor = connection.execute(
             "INSERT INTO diary_entries (entry_date, name, calories, protein, food_id) "
-            "VALUES (?, ?, ?, ?, ?)",
-            (payload.date.isoformat(), name, calories, protein, food_id),
+            "VALUES (%s, %s, %s, %s, %s) RETURNING id",
+            (payload.date, name, calories, protein, food_id),
         )
-        entry_id = cursor.lastrowid
+        entry_id = cursor.fetchone()["id"]
 
     return {
         "id": entry_id,
@@ -202,7 +181,7 @@ def add_diary_entry(payload: DiaryEntryIn) -> dict:
 @router.delete("/food/diary/{entry_id}", status_code=204)
 def delete_diary_entry(entry_id: int) -> Response:
     with connect() as connection:
-        cursor = connection.execute("DELETE FROM diary_entries WHERE id = ?", (entry_id,))
+        cursor = connection.execute("DELETE FROM diary_entries WHERE id = %s", (entry_id,))
     if cursor.rowcount == 0:
         raise HTTPException(status_code=404, detail="Diary entry not found.")
     return Response(status_code=204)
