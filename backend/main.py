@@ -71,9 +71,9 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:5173",
         "http://127.0.0.1:5173",
-        "https://personal-health-frontend-production.up.railway.app/",
+        "https://personal-health-frontend-production.up.railway.app",
         # Comma-separated extra origins, e.g. the deployed frontend URL.
-        *[o.strip() for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
+        *[o.strip().rstrip("/") for o in os.getenv("CORS_ORIGINS", "").split(",") if o.strip()],
     ],
     allow_methods=["*"],
     allow_headers=["*"],
