@@ -308,6 +308,7 @@ dependencies = [
     { name = "garmin-connect-personal-api-python" },
     { name = "psycopg", extra = ["binary"] },
     { name = "python-dotenv" },
+    { name = "requests" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -317,6 +318,7 @@ requires-dist = [
     { name = "garmin-connect-personal-api-python", specifier = ">=1.1.0" },
     { name = "psycopg", extras = ["binary"], specifier = ">=3.2" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
+    { name = "requests" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
 ]
 

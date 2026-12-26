@@ -1,12 +1,17 @@
 import os
+import threading
+import time
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
+import requests
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from garmin_personal_api import (
     GarminPersonalApiClient,
+    GarminPersonalApiError,
     PersonalApiAuthenticator,
     resolve_api_key,
 )
@@ -22,31 +27,68 @@ STEP_WINDOW_DAYS = 27
 CACHE_AFTER_DAYS = 2
 
 
+# The auth library only reuses a cached bearer token for this long before its
+# expiry; refresh on the same schedule so live requests never use a stale one.
+TOKEN_REFRESH_WINDOW_SECONDS = 60 * 60
+
+
 class GarminConnection:
     def __init__(self) -> None:
+        self._lock = threading.Lock()
         self.authenticator: PersonalApiAuthenticator | None = None
         self.client: GarminPersonalApiClient | None = None
+        self.expires_at: float | None = None
         self.error: str | None = None
 
     def connect(self) -> None:
-        self.close()
+        with self._lock:
+            self._connect()
+
+    def _connect(self) -> None:
         authenticator = PersonalApiAuthenticator()
         try:
             token = authenticator.obtain_token(resolve_api_key())
-        except Exception:
+        except Exception as exc:
             authenticator.close()
+            self.error = describe_error(exc)
             raise
+        self._close()
         self.authenticator = authenticator
         self.client = GarminPersonalApiClient(token.access_token)
+        self.expires_at = token.expires_at
         self.error = None
 
+    def ensure_connected(self) -> GarminPersonalApiClient:
+        with self._lock:
+            if self.client is not None and self.expires_at is not None:
+                if self.expires_at - time.time() > TOKEN_REFRESH_WINDOW_SECONDS:
+                    return self.client
+                try:
+                    self._connect()
+                    return self.client
+                except Exception:
+                    if self.expires_at > time.time():
+                        return self.client
+                    raise
+            self._connect()
+            return self.client
+
     def close(self) -> None:
+        with self._lock:
+            self._close()
+
+    def _close(self) -> None:
         if self.client is not None:
             self.client.close()
         if self.authenticator is not None:
             self.authenticator.close()
         self.client = None
         self.authenticator = None
+        self.expires_at = None
+
+
+def describe_error(exc: Exception) -> str:
+    return f"{type(exc).__name__}: {exc}"
 
 
 garmin = GarminConnection()
@@ -58,8 +100,8 @@ async def lifespan(app: FastAPI):
     steps_cache.init_db()
     try:
         garmin.connect()
-    except Exception as exc:
-        garmin.error = f"{type(exc).__name__}: {exc}"
+    except Exception:
+        pass
     yield
     garmin.close()
 
@@ -80,13 +122,24 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(GarminPersonalApiError)
+@app.exception_handler(requests.RequestException)
+async def garmin_error(request: Request, exc: Exception) -> JSONResponse:
+    garmin.error = describe_error(exc)
+    return JSONResponse(
+        status_code=502,
+        content={"detail": f"Garmin request failed: {garmin.error}"},
+    )
+
+
 def get_client() -> GarminPersonalApiClient:
-    if garmin.client is None:
+    try:
+        return garmin.ensure_connected()
+    except Exception as exc:
         raise HTTPException(
             status_code=503,
-            detail=f"Garmin not connected: {garmin.error or 'unknown error'}",
-        )
-    return garmin.client
+            detail=f"Garmin not connected: {garmin.error or describe_error(exc)}",
+        ) from exc
 
 
 def default_range() -> tuple[date, date]:
@@ -112,8 +165,9 @@ def reconnect():
     try:
         garmin.connect()
     except Exception as exc:
-        garmin.error = f"{type(exc).__name__}: {exc}"
-        raise HTTPException(status_code=503, detail=garmin.error) from exc
+        raise HTTPException(
+            status_code=503, detail=garmin.error or describe_error(exc)
+        ) from exc
     return {"connected": True}
 
 
