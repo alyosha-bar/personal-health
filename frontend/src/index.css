@@ -735,6 +735,18 @@ select:focus {
   margin: 0 0 0.9rem;
 }
 
+.manage-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.6rem 1.5rem;
+  margin: 0 0 0.9rem;
+}
+
+.manage-links .link-button {
+  margin-bottom: 0;
+}
+
 .food-layout {
   display: flex;
   flex-direction: column;
@@ -1025,6 +1037,161 @@ select:focus {
 
 .modal-close {
   font-size: 1.4rem;
+}
+
+/* ── Workout checklists ──────────────────────────────── */
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+  padding: 0.45rem 0.6rem;
+  border-radius: 4px;
+  color: var(--ink);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.check-row input[type='checkbox'] {
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.check-row:hover,
+.check-row.checked {
+  background: var(--raised);
+}
+
+.check-row.diary-item-name {
+  padding-left: 0;
+  background: transparent;
+}
+
+.check-row.done .check-label {
+  color: var(--ink-faint);
+  text-decoration: line-through;
+}
+
+.check-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.check-order {
+  flex: none;
+  min-width: 1.4rem;
+  padding: 0.05rem 0.35rem;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-ink);
+  font-family: var(--mono);
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+.check-list {
+  max-height: 16rem;
+  padding: 0.35rem;
+  overflow-y: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+}
+
+.check-group + .check-group {
+  margin-top: 0.4rem;
+}
+
+.check-group-title {
+  display: block;
+  padding: 0.4rem 0.6rem 0.2rem;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.link-button.inline {
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
+.workout-item {
+  padding: 0.55rem 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.workout-item:last-child {
+  border-bottom: none;
+}
+
+.workout-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.workout-exercises {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  margin: 0.6rem 0 0.2rem;
+  padding: 0 0 0 1.4rem;
+  color: var(--ink-dim);
+  font-size: 0.86rem;
+}
+
+.workout-exercises li {
+  padding-left: 0.2rem;
+}
+
+.workout-exercises li::marker {
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.75rem;
+}
+
+.exercise-type {
+  margin-left: 0.6rem;
+  color: var(--ink-faint);
+  font-family: var(--mono);
+  font-size: 0.68rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.day-select {
+  align-self: flex-start;
+  flex-wrap: wrap;
+}
+
+.planned {
+  margin-bottom: 1rem;
+  padding: 0.3rem 0.8rem 0.6rem;
+  border: 1px dashed var(--line-strong);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.planned-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.3rem 0;
+}
+
+.modal-body {
+  max-height: calc(100vh - 4rem);
+  overflow-y: auto;
 }
 
 /* ── Small screens ───────────────────────────────────── */

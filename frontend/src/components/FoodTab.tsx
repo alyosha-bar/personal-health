@@ -4,33 +4,7 @@ import type { DiaryDay, Food, FoodCategory } from '../types'
 import { formatNumber } from '../format'
 import { toISO } from '../period'
 
-import { API_URL } from '../api'
-
-const apiRequest = async <T,>(path: string, init?: RequestInit): Promise<T> => {
-  const response = await fetch(`${API_URL}${path}`, init)
-  if (!response.ok) {
-    let message = `Request failed (${response.status})`
-    try {
-      const body = await response.json()
-      if (body && typeof body.detail === 'string') {
-        message = body.detail
-      }
-    } catch {
-      message = `Request failed (${response.status})`
-    }
-    throw new Error(message)
-  }
-  if (response.status === 204) {
-    return undefined as T
-  }
-  return (await response.json()) as T
-}
-
-const jsonPost = (body: unknown): RequestInit => ({
-  method: 'POST',
-  headers: { 'Content-Type': 'application/json' },
-  body: JSON.stringify(body),
-})
+import { apiRequest, jsonPost } from '../api'
 
 const CATEGORIES: { value: FoodCategory; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },

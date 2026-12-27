@@ -17,11 +17,29 @@ from psycopg.types.json import Jsonb
 
 import food
 import steps_cache
+import workouts
 
 load_dotenv()
 
 # Parents before children so foreign keys resolve.
-TABLES = ("foods", "diary_entries", "step_days")
+TABLES = (
+    "foods",
+    "diary_entries",
+    "step_days",
+    "exercises",
+    "workouts",
+    "workout_exercises",
+    "workout_logs",
+)
+
+
+# Parents before children so foreign keys resolve.
+WORKOUT_COLUMNS = (
+    ("exercises", ("id", "name", "type", "created_at")),
+    ("workouts", ("id", "name", "days", "created_at")),
+    ("workout_exercises", ("id", "workout_id", "exercise_id", "position")),
+    ("workout_logs", ("id", "log_date", "workout_id", "name", "completed", "created_at")),
+)
 
 
 def host(url: str) -> str:
@@ -55,7 +73,10 @@ def main() -> int:
         # Make sure the prod schema exists.
         dst.execute(food.SCHEMA)
         dst.execute(steps_cache.SCHEMA)
+        dst.execute(workouts.SCHEMA)
         dst.commit()
+        src.execute(workouts.SCHEMA)  # local DB may predate the workout tables
+        src.commit()
 
         print(f"source: {host(local_url)}  {counts(src)}")
         print(f"target: {host(prod_url)}  {counts(dst)}")
@@ -63,7 +84,8 @@ def main() -> int:
             return 0
 
         if args.replace:
-            dst.execute("TRUNCATE diary_entries, foods, step_days")
+            dst.execute("TRUNCATE diary_entries, foods, step_days, "
+                "workout_logs, workout_exercises, workouts, exercises")
 
         for row in src.execute("SELECT * FROM foods ORDER BY id"):
             dst.execute(
@@ -87,8 +109,25 @@ def main() -> int:
                 (row["calendar_date"], Jsonb(row["payload"])),
             )
 
+        for t, cols in WORKOUT_COLUMNS:
+            names = ", ".join(cols)
+            values = ", ".join(f"%({c})s" for c in cols)
+            for row in src.execute(f"SELECT {names} FROM {t} ORDER BY id"):
+                dst.execute(
+                    f"INSERT INTO {t} ({names}) OVERRIDING SYSTEM VALUE "
+                    f"VALUES ({values}) ON CONFLICT (id) DO NOTHING",
+                    row,
+                )
+
         # Identity sequences don't advance on explicit ids; move them past the max.
-        for t in ("foods", "diary_entries"):
+        for t in (
+            "foods",
+            "diary_entries",
+            "exercises",
+            "workouts",
+            "workout_exercises",
+            "workout_logs",
+        ):
             dst.execute(
                 f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "
                 f"COALESCE((SELECT MAX(id) FROM {t}), 1), (SELECT COUNT(*) > 0 FROM {t}))"

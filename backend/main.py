@@ -18,6 +18,7 @@ from garmin_personal_api import (
 
 import steps_cache
 from food import init_db, router as food_router
+import workouts
 
 load_dotenv()
 
@@ -98,6 +99,7 @@ garmin = GarminConnection()
 async def lifespan(app: FastAPI):
     init_db()
     steps_cache.init_db()
+    workouts.init_db()
     try:
         garmin.connect()
     except Exception:
@@ -108,6 +110,7 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="personal-health", lifespan=lifespan)
 app.include_router(food_router)
+app.include_router(workouts.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[

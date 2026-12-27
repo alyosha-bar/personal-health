@@ -57,3 +57,32 @@ export type DiaryDay = {
     protein: number
   }
 }
+
+export type ExerciseType = 'warmup' | 'compound' | 'isolation'
+
+export type Exercise = {
+  id: number
+  name: string
+  type: ExerciseType
+}
+
+export type Workout = {
+  id: number
+  name: string
+  /** Weekdays this workout is planned for: 0 = Monday ... 6 = Sunday. */
+  days: number[]
+  exercises: Exercise[]
+}
+
+export type WorkoutLogEntry = {
+  id: number
+  date: string
+  name: string
+  workoutId: number | null
+  completed: boolean
+}
+
+export type WorkoutDiaryDay = {
+  date: string
+  entries: WorkoutLogEntry[]
+}
