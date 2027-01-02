@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Challenge, ChallengeAssignment, ChallengeDay, ChallengeMonth } from '../types'
 import { toISO } from '../period'
-import { apiRequest, jsonPost, jsonRequest } from '../api'
+import { apiRequest, cachedRequest, jsonPost, jsonRequest, peekCache } from '../api'
 import { useDialog } from '../useDialog'
 
 type Draft = {
@@ -157,8 +157,10 @@ export function ChallengeTab() {
     setError(cause instanceof Error ? cause.message : 'Something went wrong')
 
   const loadChallenges = useCallback(async () => {
+    const hit = peekCache<Challenge[]>('/challenges')
+    if (hit) setChallenges(hit)
     try {
-      setChallenges(await apiRequest<Challenge[]>('/challenges'))
+      setChallenges(await cachedRequest<Challenge[]>('/challenges'))
     } catch (cause) {
       report(cause)
     }
@@ -170,14 +172,17 @@ export function ChallengeTab() {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const path = `/challenges/assignments?month=${month}`
+    const hit = peekCache<ChallengeMonth>(path)
+    if (hit) setAssignments(hit.entries)
+    setLoading(!hit)
     setError(null)
-    apiRequest<ChallengeMonth>(`/challenges/assignments?month=${month}`)
+    cachedRequest<ChallengeMonth>(path)
       .then((result) => {
         if (!cancelled) setAssignments(result.entries)
       })
       .catch((cause) => {
-        if (!cancelled) report(cause)
+        if (!cancelled && !hit) report(cause)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)

@@ -1,6 +1,7 @@
 import os
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
@@ -16,7 +17,9 @@ from garmin_personal_api import (
     resolve_api_key,
 )
 
+import activities_cache
 import steps_cache
+from db import close_pool
 from food import init_db, router as food_router
 import challenges
 import workouts
@@ -25,6 +28,8 @@ load_dotenv()
 
 DEFAULT_RANGE_DAYS = 27
 STEP_WINDOW_DAYS = 27
+ACTIVITY_PAGE_LIMIT = 100
+FETCH_WORKERS = 4
 # Recent days can still change while the watch syncs, so only older ones are cached.
 CACHE_AFTER_DAYS = 2
 
@@ -100,6 +105,7 @@ garmin = GarminConnection()
 async def lifespan(app: FastAPI):
     init_db()
     steps_cache.init_db()
+    activities_cache.init_db()
     workouts.init_db()
     challenges.init_db()
     try:
@@ -108,6 +114,7 @@ async def lifespan(app: FastAPI):
         pass
     yield
     garmin.close()
+    close_pool()
 
 
 app = FastAPI(title="personal-health", lifespan=lifespan)
@@ -191,12 +198,46 @@ def activities(
     client: GarminPersonalApiClient = Depends(get_client),
 ):
     default_start, default_end = default_range()
-    return client.search_activities(
-        start=start,
-        limit=limit,
-        start_date=start_date or default_start,
-        end_date=end_date or default_end,
-    )
+    range_start = start_date or default_start
+    range_end = min(end_date or default_end, date.today())
+    if start != 0 or range_start > range_end:
+        return client.search_activities(
+            start=start, limit=limit, start_date=range_start, end_date=range_end
+        )
+
+    # Closed days come from the database; only the uncached span hits Garmin.
+    cutoff = date.today() - timedelta(days=CACHE_AFTER_DAYS)
+    days = [
+        (range_start + timedelta(days=offset)).isoformat()
+        for offset in range((range_end - range_start).days + 1)
+    ]
+    cached = activities_cache.load(range_start, range_end)
+    missing = [day for day in days if day not in cached]
+    by_day = dict(cached)
+
+    if missing:
+        # Garmin filters by its own day boundaries, so pad by a day and regroup
+        # by local start time; only days we asked about are used or stored.
+        fetched = client.search_activities(
+            start=0,
+            limit=ACTIVITY_PAGE_LIMIT,
+            start_date=date.fromisoformat(missing[0]) - timedelta(days=1),
+            end_date=date.fromisoformat(missing[-1]) + timedelta(days=1),
+        ) or []
+        grouped: dict[str, list[dict]] = {day: [] for day in missing}
+        for activity in fetched:
+            day = str(activity.get("startTimeLocal", ""))[:10]
+            if day in grouped:
+                grouped[day].append(activity)
+        by_day.update(grouped)
+        if len(fetched) < ACTIVITY_PAGE_LIMIT:  # a full page may be truncated
+            activities_cache.store(
+                {day: items for day, items in grouped.items() if date.fromisoformat(day) <= cutoff}
+            )
+
+    result = [item for day in days for item in by_day.get(day, [])]
+    result.sort(key=lambda item: item.get("startTimeLocal", ""), reverse=True)
+    return result[:limit]
 
 
 @app.get("/sleep")
@@ -225,19 +266,27 @@ def steps(
     cached = {} if refresh else steps_cache.load(range_start, range_end)
     by_date = dict(cached)
 
+    windows: list[list[date]] = []
     window_start = range_start
     while window_start <= range_end:
         window_end = min(window_start + timedelta(days=STEP_WINDOW_DAYS), range_end)
-        days = [
-            window_start + timedelta(days=offset)
-            for offset in range((window_end - window_start).days + 1)
-        ]
+        windows.append(
+            [
+                window_start + timedelta(days=offset)
+                for offset in range((window_end - window_start).days + 1)
+            ]
+        )
+        window_start = window_end + timedelta(days=1)
+
+    def fetch_window(days: list[date]) -> tuple[list[date], dict[str, dict]]:
         missing = [day for day in days if day.isoformat() not in cached]
-        if missing:
-            fetched = {
-                entry["calendarDate"]: entry
-                for entry in client.get_daily_steps(missing[0], missing[-1]) or []
-            }
+        if not missing:
+            return days, {}
+        entries = client.get_daily_steps(missing[0], missing[-1]) or []
+        return days, {entry["calendarDate"]: entry for entry in entries}
+
+    with ThreadPoolExecutor(max_workers=FETCH_WORKERS) as pool:
+        for days, fetched in pool.map(fetch_window, windows):
             by_date.update(fetched)
             steps_cache.store(
                 {
@@ -246,7 +295,6 @@ def steps(
                     if day <= cache_cutoff and day.isoformat() in fetched
                 }
             )
-        window_start = window_end + timedelta(days=1)
     return [by_date[key] for key in sorted(by_date)]
 
 

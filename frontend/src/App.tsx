@@ -1,22 +1,28 @@
-import { useState } from 'react'
-import { ChallengeTab } from './components/ChallengeTab'
-import { FoodTab } from './components/FoodTab'
-import { RunningTab } from './components/RunningTab'
-import { StepsTab } from './components/StepsTab'
-import { WorkoutTab } from './components/WorkoutTab'
+import { Suspense, lazy, useState } from "react";
+import { LoadingPanel } from "./components/SectionHub";
 
-type TabId = 'running' | 'steps' | 'food' | 'workouts' | 'challenges'
+const ChallengeTab = lazy(() =>
+  import("./components/ChallengeTab").then((m) => ({
+    default: m.ChallengeTab,
+  })),
+);
+const FitnessTab = lazy(() =>
+  import("./components/FitnessTab").then((m) => ({ default: m.FitnessTab })),
+);
+const HealthTab = lazy(() =>
+  import("./components/HealthTab").then((m) => ({ default: m.HealthTab })),
+);
+
+type TabId = "fitness" | "health" | "challenges";
 
 const TABS: { id: TabId; label: string }[] = [
-  { id: 'running', label: 'Running' },
-  { id: 'steps', label: 'Steps' },
-  { id: 'food', label: 'Food' },
-  { id: 'workouts', label: 'Workouts' },
-  { id: 'challenges', label: 'Challenges' },
-]
+  { id: "fitness", label: "Fitness" },
+  { id: "health", label: "Health" },
+  { id: "challenges", label: "Challenges" },
+];
 
 function App() {
-  const [tab, setTab] = useState<TabId>('running')
+  const [tab, setTab] = useState<TabId>("fitness");
 
   return (
     <main className="page">
@@ -28,7 +34,7 @@ function App() {
               key={item.id}
               role="tab"
               aria-selected={tab === item.id}
-              className={tab === item.id ? 'active' : ''}
+              className={tab === item.id ? "active" : ""}
               onClick={() => setTab(item.id)}
             >
               {item.label}
@@ -37,13 +43,13 @@ function App() {
         </nav>
       </header>
 
-      {tab === 'running' && <RunningTab />}
-      {tab === 'steps' && <StepsTab />}
-      {tab === 'food' && <FoodTab />}
-      {tab === 'workouts' && <WorkoutTab />}
-      {tab === 'challenges' && <ChallengeTab />}
+      <Suspense fallback={<LoadingPanel />}>
+        {tab === "fitness" && <FitnessTab />}
+        {tab === "health" && <HealthTab />}
+        {tab === "challenges" && <ChallengeTab />}
+      </Suspense>
     </main>
-  )
+  );
 }
 
-export default App
+export default App;
