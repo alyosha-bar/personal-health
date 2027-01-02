@@ -86,3 +86,39 @@ export type WorkoutDiaryDay = {
   date: string
   entries: WorkoutLogEntry[]
 }
+
+/** A reusable challenge, tracked daily once assigned to a month. */
+export type Challenge = {
+  id: number
+  title: string
+  goal: string
+  /** Optional label for the daily number, e.g. "reps". */
+  unit: string
+  /** What is measured at the start and end of the month, e.g. "Max pull-ups". */
+  measure: string
+}
+
+export type ChallengeDay = {
+  done: boolean
+  note: string
+}
+
+/** A challenge assigned to a month ("YYYY-MM"); `days` is sparse, keyed by ISO date. */
+export type ChallengeAssignment = {
+  id: number
+  challengeId: number | null
+  month: string
+  title: string
+  goal: string
+  unit: string
+  measure: string
+  startValue: string | null
+  endValue: string | null
+  days: Record<string, ChallengeDay>
+  progress: { done: number; total: number }
+}
+
+export type ChallengeMonth = {
+  month: string
+  entries: ChallengeAssignment[]
+}

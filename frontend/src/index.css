@@ -1271,3 +1271,186 @@ select:focus {
     flex-wrap: wrap;
   }
 }
+
+/* ── Challenges ──────────────────────────────────────── */
+
+.challenge-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.challenge-card {
+  display: block;
+  width: 100%;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.challenge-card.active {
+  border-color: var(--accent);
+}
+
+.challenge-card-title {
+  display: block;
+  font-weight: 600;
+}
+
+.progress-bar {
+  height: 6px;
+  margin-top: 0.5rem;
+  border-radius: 999px;
+  background: var(--raised);
+  overflow: hidden;
+}
+
+.progress-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.day-weekdays,
+.day-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.day-weekdays {
+  color: var(--ink-faint);
+  font-size: 0.7rem;
+  text-align: center;
+}
+
+/* One row per calendar week, separated vertically. */
+.day-week {
+  margin-top: 0.35rem;
+  padding-top: 0.35rem;
+  border-top: 1px solid var(--line);
+}
+
+.day-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+  padding: 0.3rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--surface);
+}
+
+.day-cell.empty {
+  border-color: transparent;
+  background: transparent;
+}
+
+.day-cell.done {
+  border-color: var(--accent);
+  background: var(--raised);
+}
+
+.day-cell.today {
+  box-shadow: 0 0 0 1px var(--warn);
+}
+
+.day-number {
+  color: var(--ink-dim);
+  font-size: 0.7rem;
+}
+
+.day-row {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.day-note {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  padding: 0.15rem 0.25rem;
+  font-size: 0.75rem;
+}
+
+/* Custom checkbox. Scoped to input.day-check so it beats the global input rule
+   (width: 100%, padding) that otherwise stretches it into an oval. */
+input.day-check {
+  appearance: none;
+  position: relative;
+  flex: none;
+  box-sizing: border-box;
+  width: 1.5rem;
+  height: 1.5rem;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--line-strong);
+  border-radius: 6px;
+  background: var(--solid);
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, box-shadow 0.15s;
+}
+
+input.day-check::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 0.35rem;
+  height: 0.7rem;
+  border: solid var(--accent-ink);
+  border-width: 0 2.5px 2.5px 0;
+  transform: translate(-50%, -50%) rotate(45deg) scale(0);
+  transition: transform 0.15s;
+}
+
+input.day-check:hover {
+  border-color: var(--accent);
+}
+
+input.day-check:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+  box-shadow: 0 0 8px rgb(4 211 247 / 35%);
+}
+
+input.day-check:checked::after {
+  transform: translate(-50%, -50%) rotate(45deg) scale(1);
+}
+
+input.day-check:focus-visible {
+  outline: 2px solid var(--accent-hover);
+  outline-offset: 2px;
+}
+
+.state-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0.75rem 0;
+}
+
+.state-field {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--ink-dim);
+  font-size: 0.8rem;
+}
+
+.state-field input {
+  width: 5rem;
+  padding: 0.2rem 0.35rem;
+}

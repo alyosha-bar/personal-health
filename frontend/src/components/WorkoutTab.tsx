@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Exercise, ExerciseType, Workout, WorkoutDiaryDay, WorkoutLogEntry } from '../types'
 import { apiRequest, jsonPost, jsonRequest } from '../api'
 import { toISO } from '../period'
+import { useDialog } from '../useDialog'
 
 const TYPES: { value: ExerciseType; label: string }[] = [
   { value: 'warmup', label: 'Warm-up' },
@@ -21,17 +22,6 @@ const daysLabel = (days: number[]) => days.map((day) => DAYS[day]).join(' · ')
 
 const byName = <T extends { name: string }>(items: T[]) =>
   [...items].sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()))
-
-function useDialog(open: boolean, onClosed: () => void) {
-  const ref = useRef<HTMLDialogElement>(null)
-  useEffect(() => {
-    const dialog = ref.current
-    if (!dialog) return
-    if (open && !dialog.open) dialog.showModal()
-    if (!open && dialog.open) dialog.close()
-  }, [open])
-  return { ref, onClose: onClosed }
-}
 
 export function WorkoutTab() {
   const today = toISO(new Date())
