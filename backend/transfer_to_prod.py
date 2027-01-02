@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
+import challenges
 import food
 import steps_cache
 import workouts
@@ -30,6 +31,8 @@ TABLES = (
     "workouts",
     "workout_exercises",
     "workout_logs",
+    "challenges",
+    "challenge_assignments",
 )
 
 
@@ -39,7 +42,18 @@ WORKOUT_COLUMNS = (
     ("workouts", ("id", "name", "days", "created_at")),
     ("workout_exercises", ("id", "workout_id", "exercise_id", "position")),
     ("workout_logs", ("id", "log_date", "workout_id", "name", "completed", "created_at")),
+    ("challenges", ("id", "title", "goal", "unit", "measure", "created_at")),
+    (
+        "challenge_assignments",
+        (
+            "id", "challenge_id", "month", "title", "goal", "unit", "measure",
+            "start_value", "end_value", "days", "created_at",
+        ),
+    ),
 )
+
+# JSONB columns by table (workouts.days is a plain array, not JSON).
+JSON_COLUMNS = {"challenge_assignments": {"days"}}
 
 
 def host(url: str) -> str:
@@ -74,8 +88,10 @@ def main() -> int:
         dst.execute(food.SCHEMA)
         dst.execute(steps_cache.SCHEMA)
         dst.execute(workouts.SCHEMA)
+        dst.execute(challenges.SCHEMA)
         dst.commit()
         src.execute(workouts.SCHEMA)  # local DB may predate the workout tables
+        src.execute(challenges.SCHEMA)
         src.commit()
 
         print(f"source: {host(local_url)}  {counts(src)}")
@@ -85,7 +101,8 @@ def main() -> int:
 
         if args.replace:
             dst.execute("TRUNCATE diary_entries, foods, step_days, "
-                "workout_logs, workout_exercises, workouts, exercises")
+                "workout_logs, workout_exercises, workouts, exercises, "
+                "challenge_assignments, challenges")
 
         for row in src.execute("SELECT * FROM foods ORDER BY id"):
             dst.execute(
@@ -113,6 +130,7 @@ def main() -> int:
             names = ", ".join(cols)
             values = ", ".join(f"%({c})s" for c in cols)
             for row in src.execute(f"SELECT {names} FROM {t} ORDER BY id"):
+                row = {k: Jsonb(v) if k in JSON_COLUMNS.get(t, ()) else v for k, v in row.items()}
                 dst.execute(
                     f"INSERT INTO {t} ({names}) OVERRIDING SYSTEM VALUE "
                     f"VALUES ({values}) ON CONFLICT (id) DO NOTHING",
@@ -127,6 +145,8 @@ def main() -> int:
             "workouts",
             "workout_exercises",
             "workout_logs",
+            "challenges",
+            "challenge_assignments",
         ):
             dst.execute(
                 f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "

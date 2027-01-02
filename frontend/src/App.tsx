@@ -1,16 +1,18 @@
 import { useState } from 'react'
+import { ChallengeTab } from './components/ChallengeTab'
 import { FoodTab } from './components/FoodTab'
 import { RunningTab } from './components/RunningTab'
 import { StepsTab } from './components/StepsTab'
 import { WorkoutTab } from './components/WorkoutTab'
 
-type TabId = 'running' | 'steps' | 'food' | 'workouts'
+type TabId = 'running' | 'steps' | 'food' | 'workouts' | 'challenges'
 
 const TABS: { id: TabId; label: string }[] = [
   { id: 'running', label: 'Running' },
   { id: 'steps', label: 'Steps' },
   { id: 'food', label: 'Food' },
   { id: 'workouts', label: 'Workouts' },
+  { id: 'challenges', label: 'Challenges' },
 ]
 
 function App() {
@@ -39,6 +41,7 @@ function App() {
       {tab === 'steps' && <StepsTab />}
       {tab === 'food' && <FoodTab />}
       {tab === 'workouts' && <WorkoutTab />}
+      {tab === 'challenges' && <ChallengeTab />}
     </main>
   )
 }
