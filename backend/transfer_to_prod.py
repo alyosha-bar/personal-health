@@ -52,7 +52,8 @@ WORKOUT_COLUMNS = (
     ),
 )
 
-JSON_COLUMNS = {"days"}
+# JSONB columns by table (workouts.days is a plain array, not JSON).
+JSON_COLUMNS = {"challenge_assignments": {"days"}}
 
 
 def host(url: str) -> str:
@@ -129,7 +130,7 @@ def main() -> int:
             names = ", ".join(cols)
             values = ", ".join(f"%({c})s" for c in cols)
             for row in src.execute(f"SELECT {names} FROM {t} ORDER BY id"):
-                row = {k: Jsonb(v) if k in JSON_COLUMNS else v for k, v in row.items()}
+                row = {k: Jsonb(v) if k in JSON_COLUMNS.get(t, ()) else v for k, v in row.items()}
                 dst.execute(
                     f"INSERT INTO {t} ({names}) OVERRIDING SYSTEM VALUE "
                     f"VALUES ({values}) ON CONFLICT (id) DO NOTHING",
