@@ -4,7 +4,7 @@ import type { DiaryDay, Food, FoodCategory } from '../types'
 import { formatNumber } from '../format'
 import { toISO } from '../period'
 
-import { apiRequest, jsonPost } from '../api'
+import { apiRequest, cachedRequest, jsonPost, peekCache } from '../api'
 
 const CATEGORIES: { value: FoodCategory; label: string }[] = [
   { value: 'breakfast', label: 'Breakfast' },
@@ -276,20 +276,25 @@ export function FoodTab() {
     setError(cause instanceof Error ? cause.message : 'Something went wrong')
 
   const loadDiary = useCallback(async () => {
-    setLoading(true)
+    const path = `/food/diary?date=${date}`
+    const hit = peekCache<DiaryDay>(path)
+    if (hit) setDiary(hit)
+    setLoading(!hit)
     setError(null)
     try {
-      setDiary(await apiRequest<DiaryDay>(`/food/diary?date=${date}`))
+      setDiary(await cachedRequest<DiaryDay>(path))
     } catch (cause) {
-      report(cause)
+      if (!hit) report(cause)
     } finally {
       setLoading(false)
     }
   }, [date])
 
   const loadFoods = useCallback(async () => {
+    const hit = peekCache<Food[]>('/foods')
+    if (hit) setFoods(hit)
     try {
-      setFoods(await apiRequest<Food[]>('/foods'))
+      setFoods(await cachedRequest<Food[]>('/foods'))
     } catch (cause) {
       report(cause)
     }

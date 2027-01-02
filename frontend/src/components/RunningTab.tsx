@@ -10,7 +10,7 @@ import {
 import { usePeriod } from '../usePeriod'
 import { PeriodBar } from './PeriodBar'
 
-import { API_URL } from '../api'
+import { cachedRequest, peekCache } from '../api'
 const LIMIT = 100
 
 const isRunning = (activity: Activity) =>
@@ -23,18 +23,15 @@ export function RunningTab() {
   const [error, setError] = useState<string | null>(null)
 
   const load = useCallback(async () => {
-    setLoading(true)
+    const path = `/activities?start_date=${period.startISO}&end_date=${period.endISO}&limit=${LIMIT}`
+    const hit = peekCache<Activity[]>(path)
+    if (hit) setActivities(hit)
+    setLoading(!hit)
     setError(null)
     try {
-      const response = await fetch(
-        `${API_URL}/activities?start_date=${period.startISO}&end_date=${period.endISO}&limit=${LIMIT}`,
-      )
-      if (!response.ok) {
-        throw new Error(`Garmin request failed (${response.status})`)
-      }
-      setActivities((await response.json()) as Activity[])
+      setActivities(await cachedRequest<Activity[]>(path))
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Could not load activities')
+      if (!hit) setError(cause instanceof Error ? cause.message : 'Could not load activities')
     } finally {
       setLoading(false)
     }

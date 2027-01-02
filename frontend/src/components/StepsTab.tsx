@@ -4,7 +4,7 @@ import { formatDistance, formatNumber } from '../format'
 import { usePeriod } from '../usePeriod'
 import { PeriodBar } from './PeriodBar'
 
-import { API_URL } from '../api'
+import { cachedRequest, peekCache } from '../api'
 
 type Bucket = {
   key: string
@@ -32,17 +32,15 @@ export function StepsTab() {
 
   const load = useCallback(
     async (refresh = false) => {
-      setLoading(true)
+      const path = `/steps?start_date=${period.startISO}&end_date=${period.endISO}${refresh ? '&refresh=true' : ''}`
+      const hit = refresh ? undefined : peekCache<StepEntry[]>(path)
+      if (hit) setEntries(hit)
+      setLoading(!hit)
       setError(null)
       try {
-        const query = `start_date=${period.startISO}&end_date=${period.endISO}`
-        const response = await fetch(`${API_URL}/steps?${query}${refresh ? '&refresh=true' : ''}`)
-        if (!response.ok) {
-          throw new Error(`Garmin request failed (${response.status})`)
-        }
-        setEntries((await response.json()) as StepEntry[])
+        setEntries(await cachedRequest<StepEntry[]>(path))
       } catch (cause) {
-        setError(cause instanceof Error ? cause.message : 'Could not load steps')
+        if (!hit) setError(cause instanceof Error ? cause.message : 'Could not load steps')
       } finally {
         setLoading(false)
       }

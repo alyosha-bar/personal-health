@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import type { FormEvent } from 'react'
 import type { Exercise, ExerciseType, Workout, WorkoutDiaryDay, WorkoutLogEntry } from '../types'
-import { apiRequest, jsonPost, jsonRequest } from '../api'
+import { apiRequest, cachedRequest, jsonPost, jsonRequest, peekCache } from '../api'
 import { toISO } from '../period'
 import { useDialog } from '../useDialog'
 
@@ -62,14 +62,17 @@ export function WorkoutTab() {
 
   useEffect(() => {
     let cancelled = false
-    setLoading(true)
+    const path = `/workouts/diary?date=${date}`
+    const hit = peekCache<WorkoutDiaryDay>(path)
+    if (hit) setDiary(hit)
+    setLoading(!hit)
     setError(null)
-    apiRequest<WorkoutDiaryDay>(`/workouts/diary?date=${date}`)
+    cachedRequest<WorkoutDiaryDay>(path)
       .then((day) => {
         if (!cancelled) setDiary(day)
       })
       .catch((cause) => {
-        if (!cancelled) report(cause)
+        if (!cancelled && !hit) report(cause)
       })
       .finally(() => {
         if (!cancelled) setLoading(false)
@@ -80,16 +83,20 @@ export function WorkoutTab() {
   }, [date])
 
   const loadExercises = useCallback(async () => {
+    const hit = peekCache<Exercise[]>('/exercises')
+    if (hit) setExercises(hit)
     try {
-      setExercises(await apiRequest<Exercise[]>('/exercises'))
+      setExercises(await cachedRequest<Exercise[]>('/exercises'))
     } catch (cause) {
       report(cause)
     }
   }, [])
 
   const loadWorkouts = useCallback(async () => {
+    const hit = peekCache<Workout[]>('/workouts')
+    if (hit) setWorkouts(hit)
     try {
-      setWorkouts(await apiRequest<Workout[]>('/workouts'))
+      setWorkouts(await cachedRequest<Workout[]>('/workouts'))
     } catch (cause) {
       report(cause)
     }
